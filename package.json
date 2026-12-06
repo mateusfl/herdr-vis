@@ -1,0 +1,25 @@
+{
+  "name": "herdr-vis",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Visualizações no terminal para agentes, desenhadas com tui e abertas num painel do Herdr",
+  "bin": {
+    "herdr-vis": "./src/cli.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc -p .",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "check": "bun run typecheck && bun run lint && bun run test"
+  },
+  "dependencies": {
+    "tui": "0.2.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

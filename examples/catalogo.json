@@ -1,0 +1,100 @@
+{
+  "title": "Catálogo de blocos",
+  "subtitle": "todos os tipos do herdr-vis",
+  "layout": [["kpis"], ["trend", "top"], ["prog", "spark", "meta"], ["files", "events", "notes"], ["heat", "table"]],
+  "blocks": [
+    {
+      "id": "kpis",
+      "type": "stats",
+      "items": [
+        {
+          "label": "Bundle",
+          "value": "412 KB",
+          "delta": "+3%",
+          "deltaTone": "bad",
+          "spark": [380, 390, 401, 399, 412]
+        },
+        { "label": "Rotas", "value": "18", "hint": "2 novas" },
+        { "label": "p95", "value": "182 ms", "delta": "-12%", "deltaTone": "good", "tone": "good" },
+        { "label": "Erros", "value": "3", "tone": "bad" }
+      ]
+    },
+    {
+      "id": "trend",
+      "type": "line",
+      "title": "Latência (ms)",
+      "width": 2,
+      "labels": ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"],
+      "series": [
+        { "name": "p50", "values": [80, 92, 85, 70, 88, 60, 65] },
+        { "name": "p95", "values": [180, 210, 190, 150, 230, 140, 182] }
+      ]
+    },
+    {
+      "id": "top",
+      "type": "bar",
+      "title": "Maiores rotas",
+      "unit": "KB",
+      "sort": "desc",
+      "items": { "/": 120, "/admin": 88, "/login": 31, "/relatorios/anual": 64 }
+    },
+    {
+      "id": "prog",
+      "type": "progress",
+      "title": "Metas",
+      "items": [
+        { "label": "Testes", "value": 42, "max": 50 },
+        { "label": "Cobertura", "value": 78 },
+        { "label": "Docs", "value": 0.3, "tone": "warn" }
+      ]
+    },
+    {
+      "id": "spark",
+      "type": "sparkline",
+      "title": "Recursos",
+      "items": { "CPU": [12, 30, 22, 61, 40, 35, 70, 20], "RAM": [40, 42, 45, 44, 48, 50, 49, 52] }
+    },
+    { "id": "meta", "type": "kv", "title": "Repo", "items": { "branch": "main", "commits": 128, "status": "limpo" } },
+    {
+      "id": "files",
+      "type": "tree",
+      "title": "src",
+      "items": {
+        "src/": { "cli.ts": "300 linhas", "blocks.ts": "360", "view/": { "layout.ts": null } },
+        "README.md": null
+      }
+    },
+    {
+      "id": "events",
+      "type": "timeline",
+      "title": "Hoje",
+      "items": [
+        { "time": "09:12", "title": "deploy", "tone": "good", "detail": "v1.4.2" },
+        { "time": "11:40", "title": "alerta de p95", "tone": "warn" },
+        { "time": "14:03", "title": "rollback", "tone": "bad" }
+      ]
+    },
+    {
+      "id": "notes",
+      "type": "markdown",
+      "title": "Notas",
+      "tone": "accent",
+      "text": "**Achado:** a rota `/admin` dobrou.\n\n- revisar imports\n- dividir o chunk"
+    },
+    {
+      "id": "heat",
+      "type": "heatmap",
+      "title": "Commits",
+      "rows": ["seg", "ter", "qua"],
+      "columns": ["0h", "3h", "6h", "9h", "12h", "15h", "18h", "21h"],
+      "values": [[0, 0, 1, 5, 3, 6, 2, 0], [0, 0, 0, 8, 4, 2, 1, 1], [1, 0, 0, 2, 7, 5, 3, 0]]
+    },
+    {
+      "id": "table",
+      "type": "table",
+      "title": "Arquivos",
+      "columns": ["arquivo", "linhas", "KB"],
+      "rows": [["cli.ts", 300, 9.4], ["blocks.ts", 360, 12.1], ["spec.ts", 540, 18]]
+    }
+  ]
+}
