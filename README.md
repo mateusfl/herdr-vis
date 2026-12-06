@@ -36,7 +36,7 @@ desfaz.
 | Comando | O que faz |
 | --- | --- |
 | `herdr-vis show <id> [arquivo\|-]` | Valida, salva e abre o painel `vis-<id>` à direita. Com o mesmo id, atualiza o painel aberto. Sem spec, reabre uma salva. `--place down`, `--no-open`. |
-| `herdr-vis snapshot <id\|arquivo\|->` | Desenha sem terminal e imprime a tela em texto (`--size 100x30`). |
+| `herdr-vis snapshot <id\|arquivo\|->` | Desenha sem terminal e imprime a tela em texto (`--size 100x30`; `--full` para a página inteira). |
 | `herdr-vis check <id\|arquivo\|->` | Só valida. |
 | `herdr-vis ls` | As visualizações salvas e quais estão abertas. |
 | `herdr-vis path <id>` | O arquivo da spec: edite e salve, e o painel recarrega. |
@@ -47,8 +47,8 @@ desfaz.
 No painel:
 - `q` ou `Esc` fecha;
 - `r` recarrega;
-- as setas e a roda do mouse rolam o bloco sob o cursor;
-- `j`/`k` rolam a tela quando nem tudo cabe.
+- quando a página passa da altura da tela, ela rola com as setas, `j`/`k`, PgUp/PgDn,
+  espaço, Home/End e a roda do mouse. A rolagem é suave e tem uma barra de posição.
 
 ## A spec
 
@@ -64,9 +64,16 @@ No painel:
 }
 ```
 
-Os blocos são `stats`, `bar`, `line`, `sparkline`, `progress`, `table`, `kv`, `tree`,
-`timeline`, `heatmap` e `markdown`. O layout é uma lista de linhas, e cada linha lista os blocos
-lado a lado.
+Os blocos são `heading`, `stats`, `bar`, `line`, `sparkline`, `progress`, `table`, `kv`,
+`tree`, `timeline`, `heatmap` e `markdown`. O layout é uma lista de linhas, e cada linha lista
+os blocos lado a lado.
+
+Para contar uma história, como numa pequena apresentação, há três recursos:
+- `heading` abre uma seção com título e contexto;
+- qualquer bloco aceita `description`, uma frase embaixo do título;
+- `border: false` deixa o bloco solto na página, como prosa.
+
+O exemplo `examples/atividade-git.py` usa os três.
 
 A validação aceita as formas que um agente costuma escrever: pares, objetos e mapas. Quando
 algo está errado, ela aponta o caminho exato, por exemplo
@@ -83,8 +90,14 @@ algo está errado, ela aponta o caminho exato, por exemplo
 - **Registro do painel.** Ao subir, o renderer registra o seu terminal do hc
   (`HC_TERMINAL_ID`) em `~/.local/share/herdr-vis/.run/<id>.json`. É por esse registro que um
   `show` seguinte sabe que o painel já está aberto: aí ele só reescreve a spec.
+- **Painel fixo ou página.** Quando tudo cabe, os blocos dividem a tela, e os gráficos de
+  linha ganham um pouco da sobra. Quando não cabe, cada bloco fica com a altura que pede. A
+  página inteira é desenhada fora da tela e uma janela rola por ela, movida por uma mola
+  (`createSpring` do tui).
 - **Recarga ao vivo.** O renderer observa a pasta das specs e recarrega quando o arquivo muda.
   Se a spec nova quebrar, a última versão válida continua na tela, com o erro no rodapé.
+- **Código novo, painel novo.** Um painel registra a versão do código com que subiu. Se o
+  herdr-vis mudar, o próximo `show` reabre o painel no lugar.
 - **Sem o Herdr aberto,** o terminal sobe pelo `hc` (`hc attach vis-<id>` o mostra), ou roda
   com `herdr-vis render <id>` em qualquer terminal.
 
@@ -101,7 +114,7 @@ herdr-vis snapshot examples/catalogo.json --size 110x48
 
 - Logo que abre, o painel pode aparecer cortado por cerca de 1 s, enquanto o Herdr ajusta o
   tamanho do terminal. Depois ele se redesenha sozinho.
-- O tui não tem API pública para mover o foco. O primeiro bloco que rola fica com as setas, e
-  um clique escolhe outro.
+- Um bloco com `height` fixa e conteúdo maior rola sozinho quando a tela inteira cabe. Na
+  página que rola, ele é cortado com `… +N linhas`.
 - Os blocos não se atualizam sozinhos. Para dados novos, rode `show` de novo ou edite o
   arquivo.

@@ -8,6 +8,11 @@ import { createView, type ViewState } from "../src/view.ts"
 
 const catalog = parseSpecText(readFileSync(join(import.meta.dir, "../examples/catalogo.json"), "utf8")).spec as Spec
 
+/** Deixa a mola da rolagem chegar, um quadro de 16 ms por vez, como o app faz a 60 fps. */
+function glide(app: { advance: (ms: number) => void }, ms = 1500) {
+  for (let t = 0; t < ms; t += 16) app.advance(16)
+}
+
 function specOf(raw: unknown): Spec {
   const { spec, errors } = parseSpec(raw)
   if (!spec) throw new Error(errors.join("\n"))
@@ -38,25 +43,26 @@ describe("view", () => {
     expect(screen).not.toContain("j/k")
   })
 
-  test("linhas que não cabem ficam para j/k", () => {
+  test("quando nem tudo cabe, a página rola por linha, com mola", () => {
     const state: ViewState = { id: "x", spec: catalog, errors: [], updatedAt: null }
     const { view, keys } = createView({ state: () => state })
     const app = createTestApp({ view, keys, columns: 100, rows: 20 })
     app.settle()
-    const before = app.screen().join("\n")
-    expect(before).toContain("j/k rola a tela (+")
-    expect(before).not.toContain("Commits")
-    app.press("j")
-    app.press("j")
-    app.press("j")
-    app.press("j")
-    app.settle()
-    const after = app.screen().join("\n")
-    expect(after).toContain("Commits")
-    expect(after).toContain("acima")
+    const before = app.screen()
+    expect(before.at(-1)).toContain("↑↓ PgUp PgDn rolam · 0%")
+    expect(before.join("\n")).not.toContain("Commits")
+    expect(before[1].at(-1)).toBe("┃")
+    app.press("end")
+    glide(app)
+    const after = app.screen()
+    expect(after.join("\n")).toContain("Commits")
+    expect(after.at(-1)).toContain("100%")
+    app.press("home")
+    glide(app)
+    expect(app.screen()[2]).toContain("Bundle")
   })
 
-  test("um bloco longo rola sem esconder o resto", () => {
+  test("um bloco longo cresce na página que rola, e a seta desce linha a linha", () => {
     const items = Array.from({ length: 40 }, (_, i) => [`chave ${i}`, `valor ${i}`])
     const spec = specOf({
       title: "t",
@@ -65,11 +71,55 @@ describe("view", () => {
         { type: "markdown", text: "fim" },
       ],
     })
-    const screen = snapshot("x", spec, 60, 16).join("\n")
+    const state: ViewState = { id: "x", spec, errors: [], updatedAt: null }
+    const { view, keys } = createView({ state: () => state })
+    const app = createTestApp({ view, keys, columns: 60, rows: 16 })
+    app.settle()
+    expect(app.screen()[2]).toContain("chave 0")
+    app.press("down")
+    glide(app, 1000)
+    expect(app.screen()[2]).toContain("chave 1")
+    app.press("G")
+    glide(app)
+    const screen = app.screen().join("\n")
+    expect(screen).toContain("chave 39")
+    expect(screen).toContain("fim")
+  })
+
+  test("com altura fixa num painel que cabe, o bloco rola sozinho", () => {
+    const items = Array.from({ length: 40 }, (_, i) => [`chave ${i}`, `valor ${i}`])
+    const spec = specOf({ title: "t", blocks: [{ type: "kv", items, height: 8 }] })
+    const screen = snapshot("x", spec, 60, 30).join("\n")
     expect(screen).toContain("chave 0")
     expect(screen).not.toContain("chave 39")
-    expect(screen).toContain("fim")
     expect(screen).toContain("┃")
+  })
+
+  test("heading, descrição e bloco sem borda", () => {
+    const spec = specOf({
+      title: "t",
+      blocks: [
+        { type: "heading", title: "Ritmo", text: "Quantos **commits** por dia." },
+        { type: "bar", title: "Por projeto", description: "Só commits sem merge.", items: { a: 2, b: 1 } },
+        { type: "markdown", title: "Leitura", border: false, text: "Texto solto." },
+      ],
+    })
+    const screen = snapshot("x", spec, 60, 30)
+    const at = (needle: string) => screen.findIndex((line) => line.includes(needle))
+    expect(screen[at("Ritmo")]).toMatch(/^ Ritmo ─+$/)
+    expect(screen[at("Quantos commits")]).toBe(" Quantos commits por dia.")
+    expect(screen[at("Só commits")]).toContain("│ Só commits sem merge.")
+    expect(at("a ")).toBe(at("Só commits") + 2)
+    expect(screen[at("Leitura")]).toBe(" Leitura")
+    expect(screen[at("Texto solto")]).toBe(" Texto solto.")
+  })
+
+  test("snapshot full devolve a página inteira", () => {
+    const lines = snapshot("x", catalog, 100, "full")
+    const text = lines.join("\n")
+    expect(text).toContain("Bundle")
+    expect(text).toContain("Arquivos")
+    expect(lines.at(-1)).toStartWith("╰")
   })
 
   test("o gráfico de linha cresce com a sobra, até um limite", () => {

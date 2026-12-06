@@ -12,12 +12,23 @@ export type Tone = (typeof TONES)[number]
 export interface Common {
   id: string
   title?: string
+  /** Texto curto de contexto, embaixo do título e antes do conteúdo. Aceita Markdown inline. */
+  description?: string
   /** Linhas totais, com a borda. */
   height?: number
   /** Peso da largura na linha do layout. */
   width: number
   /** Cor da borda: um bloco com tom vira um destaque. */
   tone?: Tone
+  /** Sem borda, o bloco fica solto na página: bom para prosa e títulos de seção. */
+  border: boolean
+}
+
+/** Um título de seção, sem borda: `title` em destaque e `text` como descrição. */
+export interface HeadingBlock extends Common {
+  type: "heading"
+  title: string
+  text?: string
 }
 
 export interface MarkdownBlock extends Common {
@@ -124,6 +135,7 @@ export interface HeatmapBlock extends Common {
 }
 
 export type Block =
+  | HeadingBlock
   | MarkdownBlock
   | StatsBlock
   | BarBlock
@@ -157,6 +169,7 @@ type Fields = Record<string, Json>
 
 /** Os campos de cada tipo, além dos comuns: o que não estiver aqui vira aviso de digitação. */
 const FIELDS: Record<BlockType, string[]> = {
+  heading: ["text"],
   markdown: ["text"],
   stats: ["items"],
   bar: ["items", "unit", "max", "sort"],
@@ -169,7 +182,7 @@ const FIELDS: Record<BlockType, string[]> = {
   timeline: ["items"],
   heatmap: ["rows", "columns", "values", "max"],
 }
-const COMMON = ["id", "type", "title", "height", "width", "tone"]
+const COMMON = ["id", "type", "title", "description", "height", "width", "tone", "border"]
 export const BLOCK_TYPES = Object.keys(FIELDS) as BlockType[]
 
 class Issues {
@@ -306,19 +319,29 @@ function block(raw: Json, index: number, issues: Issues): Block | null {
     }
   }
   const id = raw.id === undefined ? `${type}-${index + 1}` : requireText(raw.id, `${at}.id`, issues)
+  const border = type === "heading" ? false : raw.border !== false
+  if (raw.border !== undefined && typeof raw.border !== "boolean") issues.error(`${at}.border`, "use true ou false")
   const height = optionalNumber(raw.height, `${at}.height`, issues)
-  if (height !== undefined && height < 3) issues.error(`${at}.height`, "precisa de pelo menos 3 (a borda ocupa 2)")
+  if (height !== undefined && height < (border ? 3 : 1)) {
+    issues.error(`${at}.height`, border ? "precisa de pelo menos 3 (a borda ocupa 2)" : "precisa de pelo menos 1")
+  }
   const width = optionalNumber(raw.width, `${at}.width`, issues) ?? 1
   if (width <= 0) issues.error(`${at}.width`, "é um peso e precisa ser maior que zero")
   const common: Common = {
     id,
     title: optionalText(raw.title, `${at}.title`, issues),
+    description: optionalText(raw.description, `${at}.description`, issues),
     height,
     width,
     tone: tone(raw.tone, `${at}.tone`, issues),
+    border,
   }
 
   switch (type) {
+    case "heading":
+      if (common.title === undefined) issues.error(`${at}.title`, "um heading precisa de title")
+      return { ...common, type, title: common.title ?? "", text: optionalText(raw.text, `${at}.text`, issues) }
+
     case "markdown":
       return { ...common, type, text: requireText(raw.text, `${at}.text`, issues) }
 

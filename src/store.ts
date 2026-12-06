@@ -47,6 +47,8 @@ export function remove(id: string) {
 export interface RunEntry {
   terminal: string
   pid: number
+  /** A versão do código com que o painel subiu: um painel antigo não conhece blocos novos. */
+  code?: string
 }
 
 function runPath(id: string): string {

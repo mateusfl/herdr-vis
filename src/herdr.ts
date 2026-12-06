@@ -4,6 +4,8 @@
  * O painel se registra ao subir (`store.writeRun`), e é por esse registro que um `show` seguinte
  * sabe que ele está aberto.
  */
+import { readdirSync, statSync } from "node:fs"
+import { join } from "node:path"
 import * as store from "./store.ts"
 
 export const terminalName = (id: string) => `vis-${id}`
@@ -38,6 +40,22 @@ function json<T>(text: string): T | null {
 const hasHc = () => Bun.which("hc") !== null
 const hasApp = () => Bun.which("herdr-app") !== null && run(["herdr-app", "status"]).ok
 const app = (command: string, args: Record<string, unknown>) => run(["herdr-app", "do", command, JSON.stringify(args)])
+
+/** A versão do código que está no disco: a modificação mais recente dos arquivos de `src`. */
+export function codeStamp(): string {
+  const dir = import.meta.dir
+  let latest = 0
+  for (const name of readdirSync(dir)) {
+    if (name.endsWith(".ts")) latest = Math.max(latest, statSync(join(dir, name)).mtimeMs)
+  }
+  return String(Math.round(latest))
+}
+
+/** Se o painel aberto roda um código mais velho que o do disco. */
+export function stale(id: string): boolean {
+  const entry = store.readRun(id)
+  return entry !== null && entry.code !== codeStamp()
+}
 
 /** O terminal do painel, se ele está vivo: o registrado, conferido pelo pid no hc. */
 export function live(id: string): string | null {
@@ -123,7 +141,7 @@ export function close(id: string): boolean {
 export function register(id: string) {
   const terminal = process.env.HC_TERMINAL_ID
   if (!terminal) return
-  store.writeRun(id, { terminal, pid: process.pid })
+  store.writeRun(id, { terminal, pid: process.pid, code: codeStamp() })
   if (hasHc()) Bun.spawn(["hc", "label", terminal, `herdr-vis=${id}`], { stdout: "ignore", stderr: "ignore" })
 }
 

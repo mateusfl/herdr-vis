@@ -25,6 +25,8 @@ do agente. Você não escreve código de interface: só junta os dados e descrev
 herdr-vis show bundle /tmp/bundle.json        # ou: ... | herdr-vis show bundle -
 ```
 
+O stdin só é lido com `-` explícito.
+
 A spec é validada antes de abrir. Se houver erro, nada abre, e a saída diz o caminho exato
 (`blocks[2].items[0].value: esperava número`). A saída também traz o terminal do painel
 (`hc read <t>` mostra a tela como o usuário a vê).
@@ -64,12 +66,17 @@ commits", descubra o id com `herdr-vis ls` e altere só aquela.
 }
 ```
 
-Tipos de bloco: `stats`, `bar`, `line`, `sparkline`, `progress`, `table`, `kv`, `tree`,
-`timeline`, `heatmap` e `markdown`. **Rode `herdr-vis schema` antes da primeira spec da
+Tipos de bloco: `heading`, `stats`, `bar`, `line`, `sparkline`, `progress`, `table`, `kv`,
+`tree`, `timeline`, `heatmap` e `markdown`. Qualquer bloco aceita `description` (contexto
+curto embaixo do título) e `border: false` (solto na página). **Rode `herdr-vis schema` antes da primeira spec da
 sessão**: ele traz os campos de cada tipo, as formas aceitas e o layout.
 
 ## Boas visualizações
 
+- Para contar uma história (uma pequena apresentação), divida em seções com `heading`
+  (título e uma frase de contexto) e ponha um `markdown` sem borda com a leitura dos
+  números. Não precisa caber numa tela: o que passa da altura vira uma página que rola, e
+  listas e tabelas longas aparecem inteiras.
 - Responda à pergunta do usuário no topo: 1 a 4 números em `stats`, depois o gráfico que
   explica, depois o detalhe (`table`, `tree`, `markdown`).
 - Escolha o bloco pelo dado:
@@ -90,6 +97,7 @@ sessão**: ele traz os campos de cada tipo, as formas aceitas e o layout.
 
 ## Conferir sem abrir
 
-`herdr-vis snapshot <id|arquivo|-> --size 100x30` imprime a tela em texto, e
+`herdr-vis snapshot <id|arquivo|-> --size 100x30` imprime a tela em texto (`--full`: a
+página inteira, inclusive o que fica para rolar), e
 `herdr-vis check <id|arquivo|->` só valida. Use o snapshot quando o layout for novo ou
 denso, para ver se cabe antes de abrir o painel.

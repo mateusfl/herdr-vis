@@ -2,6 +2,7 @@ import { createChart, createMarkdown, type Frame, type Line, type Rect, type Sty
 import type {
   BarBlock,
   Block,
+  HeadingBlock,
   HeatmapBlock,
   KvBlock,
   LineBlock,
@@ -39,13 +40,38 @@ export type Rendered = { kind: "lines"; content: Content } | { kind: "custom"; c
 const markdowns = new WeakMap<Styles, ReturnType<typeof createMarkdown>>()
 const charts = new Map<string, ReturnType<typeof createChart>>()
 
-function markdown(p: Painter, block: MarkdownBlock, columns: number): Content {
+function markdownLines(p: Painter, source: string, columns: number): Line[] {
   let md = markdowns.get(p.frame.styles)
   if (!md) {
     md = createMarkdown(p.frame.styles, p.frame.theme)
     markdowns.set(p.frame.styles, md)
   }
-  return { head: [], body: md.lines(block.text, columns) }
+  return md.lines(source, columns)
+}
+
+function markdown(p: Painter, block: MarkdownBlock, columns: number): Content {
+  return { head: [], body: markdownLines(p, block.text, columns) }
+}
+
+/**
+ * Um texto de contexto: Markdown com o texto comum apagado, para ficar atrás do conteúdo.
+ * Negrito, código e links mantêm o destaque.
+ */
+export function describe(p: Painter, source: string, columns: number): Line[] {
+  const muted = p.style(p.muted)
+  return markdownLines(p, source, columns).map((line) =>
+    line.map((span) => (span.style === 0 ? { text: span.text, style: muted } : span)),
+  )
+}
+
+function heading(p: Painter, block: HeadingBlock, columns: number): Content {
+  const title = fit([p.span(block.title, p.tone(block.tone ?? "info", { bold: true }))], columns)
+  const used = title.reduce((sum, span) => sum + widthOf(span.text), 0)
+  const rule = columns - used - 1 > 0 ? [p.span(` ${"─".repeat(columns - used - 1)}`, p.line)] : []
+  // Uma linha em branco antes separa a seção do que vem acima.
+  const body: Line[] = [[], [...title, ...rule]]
+  if (block.text) body.push(...describe(p, block.text, columns))
+  return { head: [], body }
 }
 
 function stats(p: Painter, block: StatsBlock, columns: number): Content {
@@ -113,7 +139,7 @@ function bars(
       [
         p.span(`${padEnd(item.label, labelWidth)} `),
         p.span(filled, p.tone(tone)),
-        p.span(track ? "░".repeat(rest.length) : rest, p.muted),
+        p.span(track ? "░".repeat(rest.length) : rest, p.line),
         p.span(` ${padStart(item.display, valueWidth)}`, p.muted),
       ],
       columns,
@@ -186,7 +212,7 @@ function table(p: Painter, block: TableBlock, columns: number): Content {
   const join = (values: string[]) => values.map(cell).join("  ")
   const head: Line[] = [
     fit([p.span(join(block.columns.map((c) => c.label)), { bold: true })], columns),
-    [p.span("─".repeat(Math.min(columns, widths.reduce((a, b) => a + b, 0) + 2 * (count - 1))), p.muted)],
+    [p.span("─".repeat(Math.min(columns, widths.reduce((a, b) => a + b, 0) + 2 * (count - 1))), p.line)],
   ]
   const body = block.rows.map((row) => fit([p.span(join(block.columns.map((_, i) => row[i] ?? "")))], columns))
   return { head, body }
@@ -209,7 +235,7 @@ function tree(p: Painter, block: TreeBlock, columns: number): Content {
       const parent = node.children.length > 0
       const label = p.span(node.label, p.tone(node.tone ?? (parent ? "info" : undefined), { bold: parent }))
       const detail = node.detail ? [p.span(`  ${node.detail}`, p.muted)] : []
-      body.push(fit([p.span(prefix + branch, p.muted), label, ...detail], columns))
+      body.push(fit([p.span(prefix + branch, p.line), label, ...detail], columns))
       walk(node.children, top ? prefix : prefix + (last ? "   " : "│  "), false)
     })
   }
@@ -235,7 +261,7 @@ function timeline(p: Painter, block: TimelineBlock, columns: number): Content {
     )
     if (item.detail) {
       body.push(
-        fit([p.span(last ? "  " : "│ ", p.muted), p.span(" ".repeat(gutter)), p.span(item.detail, p.muted)], columns),
+        fit([p.span(last ? "  " : "│ ", p.line), p.span(" ".repeat(gutter)), p.span(item.detail, p.muted)], columns),
       )
     }
   })
@@ -370,6 +396,8 @@ export function render(frame: Frame, block: Block, columns: number): Rendered {
   switch (block.type) {
     case "line":
       return { kind: "custom", custom: line(block) }
+    case "heading":
+      return { kind: "lines", content: heading(p, block, columns) }
     case "markdown":
       return { kind: "lines", content: markdown(p, block, columns) }
     case "stats":

@@ -117,7 +117,7 @@ describe("parseSpec", () => {
     })
     expect(spec).toBeNull()
     expect(errors).toContain(
-      'blocks[0].type: tipo "barra" não existe; use um de: markdown, stats, bar, progress, line, sparkline, table, kv, tree, timeline, heatmap',
+      'blocks[0].type: tipo "barra" não existe; use um de: heading, markdown, stats, bar, progress, line, sparkline, table, kv, tree, timeline, heatmap',
     )
     expect(errors.some((e) => e.startsWith('blocks[1] (k).tone: tom inválido "red"'))).toBe(true)
     expect(errors).toContain('blocks[2].series[0].values[1]: esperava número, veio "dois"')
@@ -136,6 +136,25 @@ describe("parseSpec", () => {
     const { spec, warnings } = parseSpec(blocks({ type: "bar", items: { a: 1 }, valeus: [1] }))
     expect(spec).not.toBeNull()
     expect(warnings[0]).toStartWith("blocks[0].valeus: campo desconhecido em bar")
+  })
+
+  test("heading precisa de title, não tem borda e aceita descrição", () => {
+    const { spec } = parseSpec(
+      blocks(
+        { type: "heading", title: "Seção", text: "contexto" },
+        { type: "kv", items: {}, border: false, description: "d" },
+      ),
+    )
+    const [heading, kv] = spec?.blocks ?? []
+    expect(heading?.type === "heading" && [heading.title, heading.text, heading.border]).toEqual([
+      "Seção",
+      "contexto",
+      false,
+    ])
+    expect([kv?.border, kv?.description]).toEqual([false, "d"])
+    expect(parseSpec(blocks({ type: "heading", text: "sem título" })).errors).toContain(
+      "blocks[0].title: um heading precisa de title",
+    )
   })
 
   test("JSON quebrado vira um erro legível", () => {

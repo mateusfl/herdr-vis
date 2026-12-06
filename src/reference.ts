@@ -20,6 +20,9 @@ Campos de todo bloco:
   width    peso da largura na linha do layout (padrão 1; 2 = o dobro dos vizinhos)
   height   linhas totais com a borda (fixa a altura; sem ele, o bloco mede o conteúdo)
   tone     cor da borda, para destacar: ${"default good bad warn info accent muted"}
+  description  uma ou duas frases de contexto, embaixo do título e antes do conteúdo
+           (aceita Markdown inline: **negrito**, \`código\`)
+  border   false tira a borda: o bloco fica solto na página, bom para prosa
 
 Números em value de stats e kv e nas células de table saem no formato do locale
 (62448 vira 62.448). Passe como texto ("2026") o que não deve ser formatado.
@@ -31,6 +34,10 @@ Itens com rótulo e valor aceitam três formas, à escolha:
   {"a": 1, "b": 2}   ou   [["a", 1], ["b", 2]]   ou   [{"label": "a", "value": 1}]
 
 TIPOS
+
+heading    Título de seção, sem borda, com uma régua até a margem e uma descrição opcional.
+           É o que dá ritmo de apresentação: uma seção, o contexto, e os blocos dela.
+           {"type": "heading", "title": "Ritmo", "text": "Como o volume se distribui no tempo."}
 
 markdown   Texto livre: títulos, listas, tabelas, código, citações.
            {"type": "markdown", "text": "## Achados\\n- um\\n- dois"}
@@ -87,13 +94,17 @@ LAYOUT
   "layout": [ ["kpis"], ["trend", "top"], "details" ]
   Primeira linha: kpis; segunda: trend e top lado a lado; terceira: details.
   Use width nos blocos para mudar a proporção (ex.: trend com "width": 2).
-  A altura sai do conteúdo; gráficos de linha crescem um pouco com a sobra. Se não couber tudo,
-  blocos longos rolam (setas ou roda do mouse sobre eles) e as linhas que sobram
-  ficam para j/k.
+  Quando tudo cabe na tela, é um painel fixo e os gráficos de linha crescem um pouco
+  com a sobra. Quando não cabe, vira uma página: cada bloco com a altura que pede, e a
+  página rola (setas, j/k, PgUp/PgDn, espaço, Home/End, roda do mouse). Pode escrever
+  listas e tabelas longas: elas aparecem inteiras.
 
 DICAS
 
 - Comece com 1 a 3 números em stats, depois o gráfico principal, depois o detalhe.
 - Rótulos curtos: o painel costuma ter 80 a 120 colunas.
-- herdr-vis snapshot <id> mostra a tela em texto antes de abrir o painel.
+- Para algo como uma apresentação: heading por seção, um markdown sem borda com a
+  leitura dos números, e description curta nos blocos que precisam de contexto.
+- herdr-vis snapshot <id> mostra a tela em texto antes de abrir o painel;
+  com --full, a página inteira.
 `

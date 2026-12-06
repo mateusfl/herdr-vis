@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, watch } from "node:fs"
 import { basename, dirname, resolve } from "node:path"
 import { runApp } from "tui"
-import { close, live, open, type Place, register, reveal, terminalName, unregister } from "./herdr.ts"
+import { close, live, open, type Place, register, reveal, stale, terminalName, unregister } from "./herdr.ts"
 import { REFERENCE } from "./reference.ts"
 import { snapshot } from "./snapshot.ts"
 import { type ParseResult, parseSpecText } from "./spec.ts"
@@ -12,11 +12,12 @@ import { createView, type ViewState } from "./view.ts"
 const USAGE = `herdr-vis: visualizações no terminal, num painel do Herdr
 
   herdr-vis show <id> [arquivo|-]   valida, salva e abre o painel vis-<id> à direita
-                                    (sem arquivo e sem stdin: reabre a que já existe)
+                                    (sem arquivo nem -: reabre a que já existe)
       --place right|down            onde o painel abre (padrão: right)
       --no-open                     só salva; um painel aberto recarrega mesmo assim
   herdr-vis snapshot <id|arquivo|-> desenha sem terminal e imprime a tela em texto
       --size 100x30                 o tamanho da tela (padrão: 100x30)
+      --full                        a página inteira, mesmo a parte que precisa rolar
   herdr-vis check <id|arquivo|->    só valida
   herdr-vis ls                      as visualizações salvas e quais estão abertas
   herdr-vis path <id>               o arquivo da spec: edite e salve, o painel recarrega
@@ -111,6 +112,11 @@ async function registered(id: string): Promise<string | null> {
   return null
 }
 
+/** Espera o painel fechado sair do registro, por até 2 s. */
+async function gone(id: string) {
+  for (let i = 0; i < 20 && live(id); i++) await Bun.sleep(100)
+}
+
 async function cmdShow(args: string[]) {
   const place = (option(args, "--place") ?? "right") as Place
   if (place !== "right" && place !== "down") fail("--place aceita right ou down")
@@ -121,7 +127,8 @@ async function cmdShow(args: string[]) {
   if (idError) fail(idError)
 
   let text: string | null = null
-  if (file === "-" || (file === undefined && !process.stdin.isTTY)) text = await Bun.stdin.text()
+  // O stdin só com "-": o de um agente pode ser um socket que nunca fecha, e ler esperaria para sempre.
+  if (file === "-") text = await Bun.stdin.text()
   else if (file !== undefined) {
     if (!existsSync(file)) fail(`arquivo não encontrado: ${file}`)
     text = readFileSync(file, "utf8")
@@ -133,12 +140,19 @@ async function cmdShow(args: string[]) {
     store.write(id, text)
     console.log(`✓ spec salva: ${store.specPath(id)}`)
   } else if (!store.exists(id)) {
-    fail(`não há visualização "${id}" e nenhuma spec veio no arquivo ou no stdin`)
+    fail(`não há visualização "${id}": passe a spec num arquivo ou em - (stdin)`)
   } else {
     report(parseSpecText(store.read(id)))
   }
 
   let terminal = live(id)
+  if (terminal && stale(id)) {
+    // O herdr-vis mudou desde que o painel abriu: um painel novo, no lugar dele, entende a spec.
+    close(id)
+    await gone(id)
+    terminal = null
+    console.log(`  o herdr-vis foi atualizado: reabrindo o painel ${terminalName(id)} com o código novo`)
+  }
   if (terminal && text !== null) {
     console.log(`✓ painel ${terminalName(id)} já aberto (${terminal}): recarregou com a spec nova`)
   } else if (terminal) {
@@ -156,6 +170,7 @@ async function cmdShow(args: string[]) {
 }
 
 async function cmdSnapshot(args: string[]) {
+  const full = flag(args, "--full")
   const size = option(args, "--size") ?? "100x30"
   const match = /^(\d+)x(\d+)$/.exec(size)
   if (!match) fail("--size é COLUNASxLINHAS, ex.: 100x30")
@@ -164,8 +179,8 @@ async function cmdSnapshot(args: string[]) {
   const result = parseSpecText(src.text)
   report(result)
   if (!result.spec) return
-  const lines = snapshot(src.id ?? "snapshot", result.spec, columns, rows)
-  while (lines.length < rows) lines.push("")
+  const lines = snapshot(src.id ?? "snapshot", result.spec, columns, full ? "full" : rows)
+  if (!full) while (lines.length < rows) lines.push("")
   console.log(lines.join("\n"))
 }
 

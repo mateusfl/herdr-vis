@@ -37,6 +37,14 @@ export class Painter {
     return this.frame.theme.muted as StyleInput
   }
 
+  /**
+   * Traços (bordas, réguas, guias, trilhos): o cinza da paleta do terminal. Em `dim`, como o
+   * texto apagado, alguns terminais quase apagam os caracteres de linha.
+   */
+  get line(): StyleInput {
+    return { fg: 8 }
+  }
+
   tone(tone: Tone | undefined, extra: StyleInput = {}): StyleInput {
     return toneStyle(this.frame, tone, extra)
   }
