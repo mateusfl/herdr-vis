@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Visualizações no terminal para agentes, desenhadas com tui e abertas num painel do Herdr",
+  "description": "Visualizações TUI e artefatos HTML para agentes em painéis do Herdr",
   "bin": {
     "herdr-vis": "./src/cli.ts"
   },

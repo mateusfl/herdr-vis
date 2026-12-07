@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Arquitetura híbrida do herdr-vis</title>
+    <style>
+      :root {
+        --ui-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --mono-font: var(--herdr-font, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+        font-family: var(--ui-font);
+        background: var(--herdr-bg, #111216);
+        color: var(--herdr-fg, #e6e7eb);
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        --accent: var(--herdr-accent, #60a5fa);
+        --good: var(--herdr-good, #4ade80);
+        --warn: var(--herdr-warn, #fbbf24);
+        --line: var(--herdr-border, #303744);
+        --card: var(--herdr-surface, #181a20);
+        --raised: var(--herdr-raised, #20232b);
+        --muted: var(--herdr-muted, #a3aab8);
+      }
+      * { box-sizing: border-box; }
+      body { width: 100%; min-width: 0; margin: 0; padding: 0; background: var(--herdr-bg, #111216); }
+      button, select { font: inherit; }
+      select { max-width: 180px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--herdr-fg, #e6e7eb); background: var(--raised); }
+      button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+      .shell { width: min(100%, 1040px); margin: 0 auto; padding: clamp(18px, 3vw, 32px); }
+      .hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
+      .eyebrow { display: flex; align-items: center; gap: 8px; color: var(--accent); font-size: 12px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+      .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 14px color-mix(in srgb, var(--good) 55%, transparent); }
+      h1 { max-width: 680px; margin: 10px 0 8px; font-size: clamp(27px, 4vw, 40px); line-height: 1.06; letter-spacing: -.04em; }
+      .lede { max-width: 700px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+      .version { flex: none; padding: 8px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--card); font-size: 12px; }
+      .panel { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--card); box-shadow: 0 18px 50px color-mix(in srgb, var(--herdr-bg, #111216) 35%, transparent); }
+      .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px 18px; border-bottom: 1px solid var(--line); }
+      .panel-title { margin: 0; font-size: 14px; font-weight: 720; }
+      .panel-note { color: var(--muted); font-size: 12px; }
+      .diagram-wrap { padding: 10px 12px 0; }
+      .diagram { display: block; width: 100%; height: auto; overflow: visible; }
+      .diagram text { font-family: var(--ui-font); fill: var(--herdr-fg, #e6e7eb); }
+      .diagram .node { fill: var(--herdr-raised, #20232b); stroke: var(--herdr-border, #303744); stroke-width: 1.5; }
+      .diagram .node-primary { fill: color-mix(in srgb, var(--accent) 15%, var(--herdr-surface, #181a20)); stroke: var(--accent); }
+      .diagram .node-good { fill: color-mix(in srgb, var(--good) 10%, var(--herdr-surface, #181a20)); stroke: color-mix(in srgb, var(--good) 65%, var(--line)); }
+      .diagram .node-warn { fill: color-mix(in srgb, var(--warn) 10%, var(--herdr-surface, #181a20)); stroke: color-mix(in srgb, var(--warn) 65%, var(--line)); }
+      .diagram .edge { fill: none; stroke: var(--accent); stroke-width: 2.5; marker-end: url(#arrow); }
+      .diagram .edge-muted { stroke: var(--herdr-border, #303744); }
+      .diagram .edge-label { fill: var(--muted); font-size: 13px; font-weight: 650; }
+      .diagram .node-kicker { fill: var(--accent); font-family: var(--mono-font); font-size: 11px; font-weight: 700; letter-spacing: .06em; }
+      .diagram .node-title { font-size: 18px; font-weight: 740; }
+      .diagram .node-detail { fill: var(--muted); font-size: 13px; }
+      .diagram .sandbox { fill: color-mix(in srgb, var(--warn) 9%, var(--herdr-surface, #181a20)); stroke: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+      .diagram .sandbox-label { fill: var(--warn); font-size: 13px; font-weight: 650; text-anchor: middle; }
+      .flow-html, .flow-tui { transition: opacity 160ms ease; }
+      .diagram[data-flow="tui"] .flow-html { opacity: .25; }
+      .diagram[data-flow="html"] .flow-tui { opacity: .25; }
+      .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; min-width: 0; margin: 0; padding: 8px 18px 16px; border: 0; color: var(--muted); font-size: 12px; }
+      .legend legend { padding: 0 5px; }
+      .legend span { display: inline-flex; align-items: center; gap: 7px; }
+      .legend i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+      .legend .legend-green { background: var(--good); }
+      .legend .legend-amber { background: var(--warn); }
+      .control-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0 10px; }
+      .tabs { display: flex; flex-wrap: wrap; gap: 7px; }
+      .tab { padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); background: var(--card); cursor: pointer; font-size: 13px; font-weight: 680; }
+      .tab[aria-selected="true"] { border-color: var(--accent); color: var(--herdr-fg, #e6e7eb); background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+      .inspector { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: 12px; }
+      .flow-copy { min-height: 88px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 13px; background: var(--card); }
+      .flow-copy h2 { margin: 0 0 6px; font-size: 16px; }
+      .flow-copy p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+      [hidden] { display: none; }
+      .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+      .compare-card { min-width: 0; padding: 17px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+      .compare-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+      .compare-card h2 { margin: 0; font-size: 16px; }
+      .tag { flex: none; padding: 4px 8px; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--card)); font-size: 10px; font-weight: 760; letter-spacing: .08em; text-transform: uppercase; }
+      .compare-card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+      .compare-card ul { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12px; }
+      .compare-card li { display: flex; gap: 8px; color: var(--herdr-fg, #e6e7eb); }
+      .compare-card li::before { content: "✓"; color: var(--good); font-weight: 800; }
+      .footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 15px 2px 0; color: var(--muted); font-size: 11px; }
+      code { font-family: var(--mono-font); padding: 2px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--raised); color: var(--herdr-fg, #e6e7eb); font-size: .92em; }
+      @media (max-width: 760px) {
+        .hero { flex-direction: column; gap: 12px; }
+        .version { align-self: flex-start; }
+        .control-row { align-items: flex-start; flex-direction: column; }
+        .compare { grid-template-columns: minmax(0, 1fr); }
+        .panel-note { display: none; }
+      }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto; transition-duration: .01ms; } }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="hero">
+        <div>
+          <div class="eyebrow"><span class="pulse"></span> Herdr · visualização de arquitetura</div>
+          <h1>Um fluxo. Dois jeitos de ver.</h1>
+          <p class="lede">O herdr-vis escolhe uma saída compacta para dados e uma superfície visual completa para artefatos HTML — com o mesmo id e atualização ao vivo.</p>
+        </div>
+        <div class="version">Fase 2 · Opção D híbrida</div>
+      </header>
+
+      <section class="panel" aria-labelledby="architecture-title">
+        <div class="panel-head">
+          <h2 class="panel-title" id="architecture-title">Caminho do artefato</h2>
+          <span class="panel-note">Agente → CLI → renderizadores → painéis</span>
+        </div>
+        <div class="diagram-wrap">
+          <svg class="diagram" data-flow="all" viewBox="0 0 960 500" role="img" aria-labelledby="diagram-title diagram-desc">
+            <title id="diagram-title">Arquitetura híbrida do herdr-vis</title>
+            <desc id="diagram-desc">O agente chama a CLI, que pode abrir um terminal TUI ou renderizar HTML em tiles para o Mod Pane e em uma janela interativa com live reload.</desc>
+            <defs>
+              <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--herdr-accent, #60a5fa)"></path></marker>
+            </defs>
+            <path class="edge" d="M178 230 H222"></path>
+            <path class="edge edge-muted flow-tui" d="M388 208 C430 208 435 92 486 92"></path>
+            <path class="edge flow-html" d="M388 230 H450"></path>
+            <path class="edge flow-html" d="M388 254 C420 254 420 388 450 388"></path>
+            <path class="edge flow-html" d="M686 230 C710 230 710 176 735 176"></path>
+            <path class="edge flow-html" d="M686 388 H735"></path>
+            <text class="edge-label flow-tui" x="414" y="126">JSON</text>
+            <text class="edge-label flow-html" x="398" y="218">HTML</text>
+            <text class="edge-label flow-html" x="402" y="330">HTML + SSE</text>
+
+            <g>
+              <rect class="node" x="28" y="184" width="150" height="92" rx="14"></rect>
+              <text class="node-kicker" x="46" y="209">ENTRADA</text>
+              <text class="node-title" x="46" y="237">Agente</text>
+              <text class="node-detail" x="46" y="258">dados + intenção</text>
+            </g>
+            <g>
+              <rect class="node node-primary" x="222" y="184" width="166" height="92" rx="14"></rect>
+              <text class="node-kicker" x="240" y="209">ORQUESTRA</text>
+              <text class="node-title" x="240" y="237">herdr-vis</text>
+              <text class="node-detail" x="240" y="258">CLI · store · sandbox</text>
+            </g>
+            <g class="flow-tui">
+              <rect class="node node-good" x="486" y="50" width="194" height="84" rx="14"></rect>
+              <text class="node-kicker" x="504" y="74">TUI · JSON</text>
+              <text class="node-title" x="504" y="101">Terminal</text>
+              <text class="node-detail" x="504" y="120">gráficos e tabelas</text>
+            </g>
+            <g class="flow-html">
+              <rect class="node node-primary" x="450" y="184" width="236" height="92" rx="14"></rect>
+              <text class="node-kicker" x="468" y="209">HTML · RENDER</text>
+              <text class="node-title" x="468" y="237">Chromium headless</text>
+              <text class="node-detail" x="468" y="258">tema · diagnóstico · PNG HiDPI</text>
+            </g>
+            <g class="flow-html">
+              <rect class="node node-good" x="735" y="132" width="200" height="88" rx="14"></rect>
+              <text class="node-kicker" x="753" y="157">HERDR · GPUI</text>
+              <text class="node-title" x="753" y="184">Mod Pane vis-html</text>
+              <text class="node-detail" x="753" y="204">tiles PNG · recarga ao vivo</text>
+            </g>
+            <g class="flow-html">
+              <rect class="node node-warn" x="450" y="344" width="236" height="88" rx="14"></rect>
+              <text class="node-kicker" x="468" y="369">HTML · INTERATIVO</text>
+              <text class="node-title" x="468" y="396">Servidor SSE</text>
+              <text class="node-detail" x="468" y="417">arquivo salvo → reload</text>
+            </g>
+            <g class="flow-html">
+              <rect class="node node-good" x="735" y="325" width="200" height="88" rx="14"></rect>
+              <text class="node-kicker" x="753" y="350">POPOUT</text>
+              <text class="node-title" x="753" y="377">WebKitGTK 4.1</text>
+              <text class="node-detail" x="753" y="398">fallback Chromium --app</text>
+            </g>
+            <rect class="sandbox" x="222" y="454" width="713" height="32" rx="10"></rect>
+            <text class="sandbox-label" x="578" y="475">Sandbox de rede · CDNs públicas liberadas · file://, localhost e IPs privados bloqueados</text>
+          </svg>
+        </div>
+        <fieldset class="legend">
+          <legend>Legenda</legend>
+          <span><i></i> caminho HTML</span><span><i class="legend-green"></i> superfície no Herdr</span><span><i class="legend-amber"></i> rede controlada</span>
+        </fieldset>
+      </section>
+
+      <div class="control-row">
+        <div class="tabs" role="tablist" aria-label="Selecionar fluxo">
+          <button class="tab" id="tab-tui" type="button" role="tab" aria-selected="false" aria-controls="flow-tui" data-flow-choice="tui">Fluxo TUI</button>
+          <button class="tab" id="tab-html" type="button" role="tab" aria-selected="true" aria-controls="flow-html" data-flow-choice="html">Fluxo HTML</button>
+        </div>
+        <label class="inspector" for="layer-select">Inspecionar camada
+          <select id="layer-select">
+            <option value="pane">Mod Pane</option>
+            <option value="popout">Popout</option>
+            <option value="sandbox">Sandbox</option>
+          </select>
+        </label>
+      </div>
+
+      <section class="flow-copy" id="flow-html" role="tabpanel" aria-labelledby="tab-html" data-flow-panel="html">
+        <h2 id="flow-title">HTML no Mod Pane e no Popout</h2>
+        <p id="flow-description">Chromium captura tiles PNG com escala HiDPI para o painel nativo. O Popout serve o arquivo original, mantém JavaScript ativo e recebe recarga por SSE.</p>
+      </section>
+      <section class="flow-copy" id="flow-tui" role="tabpanel" aria-labelledby="tab-tui" data-flow-panel="tui" hidden>
+        <h2>JSON no terminal TUI</h2>
+        <p>A CLI valida a spec e desenha blocos de dados no terminal: métricas, tabelas, barras, linhas, árvores e timelines.</p>
+      </section>
+
+      <section class="compare" aria-label="Comparação dos formatos">
+        <article class="compare-card">
+          <div class="compare-top"><h2>TUI · JSON</h2><span class="tag">dados primeiro</span></div>
+          <p>Leitura rápida e densa no terminal, com layout previsível e interação por teclado.</p>
+          <ul><li>KPIs, tabelas e tendências</li><li>Árvores e sequências de eventos</li><li>Sem código de interface</li></ul>
+        </article>
+        <article class="compare-card">
+          <div class="compare-top"><h2>HTML</h2><span class="tag">composição visual</span></div>
+          <p>Uma página autocontida para contar uma história, explorar um diagrama ou testar uma ideia de interface.</p>
+          <ul><li>SVG, Mermaid e infográficos</li><li>Mockups, Canvas e Chart.js</li><li>Controles JavaScript no Popout</li></ul>
+        </article>
+      </section>
+
+      <footer class="footer">
+        <span>Edite com <code>herdr-vis path arquitetura --html</code> e salve para atualizar.</span>
+        <span>HTML autocontido · funciona sem CDN</span>
+      </footer>
+    </main>
+    <script>
+      const tabs = [...document.querySelectorAll("[data-flow-choice]")];
+      const panels = [...document.querySelectorAll("[data-flow-panel]")];
+      const diagram = document.querySelector(".diagram");
+      const flowTitle = document.querySelector("#flow-title");
+      const flowDescription = document.querySelector("#flow-description");
+      const layerCopy = {
+        pane: ["Mod Pane nativo", "O mod vis-html lê state.json, observa o HTML e mostra tiles PNG renderizados para a largura real do painel."],
+        popout: ["Popout interativo", "A janela usa WebKitGTK 4.1 quando disponível; o servidor SSE detecta salvamentos e recarrega o documento."],
+        sandbox: ["Sandbox de rede", "CDNs públicas podem carregar. file://, localhost, IPs privados e destinos DNS locais são bloqueados; --offline corta toda a rede."]
+      };
+      function selectFlow(name) {
+        for (const tab of tabs) tab.setAttribute("aria-selected", String(tab.dataset.flowChoice === name));
+        for (const panel of panels) panel.hidden = panel.dataset.flowPanel !== name;
+        diagram.dataset.flow = name;
+      }
+      for (const tab of tabs) tab.addEventListener("click", () => selectFlow(tab.dataset.flowChoice));
+      document.querySelector("#layer-select").addEventListener("change", (event) => {
+        selectFlow("html");
+        const [title, description] = layerCopy[event.currentTarget.value];
+        flowTitle.textContent = title;
+        flowDescription.textContent = description;
+      });
+    </script>
+  </body>
+</html>

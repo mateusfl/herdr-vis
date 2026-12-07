@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { homedir } from "node:os"
 import { join } from "node:path"
 
+export type Kind = "tui" | "html"
+
 /** Onde as specs ficam: uma por visualização, `<id>.json`. */
 export function home(): string {
   const base =
@@ -23,33 +25,70 @@ export function specPath(id: string): string {
   return join(home(), `${id}.json`)
 }
 
-export function exists(id: string): boolean {
-  return existsSync(specPath(id))
+export function htmlPath(id: string): string {
+  return join(home(), `${id}.html`)
 }
 
-export function read(id: string): string {
-  return readFileSync(specPath(id), "utf8")
+export function pathFor(id: string, kind: Kind): string {
+  return kind === "html" ? htmlPath(id) : specPath(id)
 }
 
-/** Escreve de uma vez (arquivo temporário e rename), para quem observa nunca ler metade. */
-export function write(id: string, source: string) {
-  const path = specPath(id)
+function storedKind(id: string): Kind | null {
+  const tuiPath = specPath(id)
+  const htmlArtifactPath = htmlPath(id)
+  const tuiExists = existsSync(tuiPath)
+  const htmlExists = existsSync(htmlArtifactPath)
+  if (tuiExists && htmlExists) {
+    return statSync(htmlArtifactPath).mtimeMs > statSync(tuiPath).mtimeMs ? "html" : "tui"
+  }
+  if (htmlExists) return "html"
+  if (tuiExists) return "tui"
+  return null
+}
+
+export function detectKind(id: string): Kind | null {
+  return storedKind(id)
+}
+
+export function exists(id: string, kind?: Kind): boolean {
+  return kind === undefined ? detectKind(id) !== null : existsSync(pathFor(id, kind))
+}
+
+export function read(id: string, kind?: Kind): string {
+  const selectedKind = kind ?? detectKind(id)
+  if (!selectedKind) throw new Error(`não há visualização "${id}"`)
+  return readFileSync(pathFor(id, selectedKind), "utf8")
+}
+
+/** Escreve de uma vez e mantém no máximo um formato por id. */
+export function write(id: string, source: string, kind: Kind = "tui") {
+  const path = pathFor(id, kind)
   const temp = `${path}.${process.pid}.tmp`
   writeFileSync(temp, source.endsWith("\n") ? source : `${source}\n`)
   renameSync(temp, path)
+  rmSync(pathFor(id, kind === "html" ? "tui" : "html"), { force: true })
 }
 
 export function remove(id: string) {
   rmSync(specPath(id), { force: true })
+  rmSync(htmlPath(id), { force: true })
 }
 
-/** O registro de um painel aberto: o terminal do hc em que ele roda e o pid do processo. */
-export interface RunEntry {
-  terminal: string
-  pid: number
-  /** A versão do código com que o painel subiu: um painel antigo não conhece blocos novos. */
-  code?: string
-}
+/** Registro de um terminal TUI ou de um mod pane HTML aberto. */
+export type RunEntry =
+  | {
+      kind?: "tui"
+      terminal: string
+      pid: number
+      /** A versão do código com que o painel subiu: um painel antigo não conhece blocos novos. */
+      code?: string
+    }
+  | {
+      kind: "html"
+      pane: string
+      code?: string
+      offline?: boolean
+    }
 
 function runPath(id: string): string {
   const dir = join(home(), ".run")
@@ -63,8 +102,31 @@ export function writeRun(id: string, entry: RunEntry) {
 
 export function readRun(id: string): RunEntry | null {
   try {
-    const entry = JSON.parse(readFileSync(runPath(id), "utf8")) as RunEntry
-    return typeof entry.terminal === "string" && typeof entry.pid === "number" ? entry : null
+    const value: unknown = JSON.parse(readFileSync(runPath(id), "utf8"))
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return null
+    const entry = value as Record<string, unknown>
+    if (entry.kind === "html") {
+      if (typeof entry.pane !== "string") return null
+      return {
+        kind: "html",
+        pane: entry.pane,
+        ...(typeof entry.code === "string" ? { code: entry.code } : {}),
+        ...(typeof entry.offline === "boolean" ? { offline: entry.offline } : {}),
+      }
+    }
+    if (
+      (entry.kind === undefined || entry.kind === "tui") &&
+      typeof entry.terminal === "string" &&
+      typeof entry.pid === "number"
+    ) {
+      return {
+        ...(entry.kind === "tui" ? { kind: "tui" as const } : {}),
+        terminal: entry.terminal,
+        pid: entry.pid,
+        ...(typeof entry.code === "string" ? { code: entry.code } : {}),
+      }
+    }
+    return null
   } catch {
     return null
   }
@@ -72,21 +134,41 @@ export function readRun(id: string): RunEntry | null {
 
 /** Apaga o registro, mas só o do processo `pid`: um painel novo do mesmo id não perde o seu. */
 export function removeRun(id: string, pid: number) {
-  if (readRun(id)?.pid === pid) rmSync(runPath(id), { force: true })
+  const entry = readRun(id)
+  if (entry && entry.kind !== "html" && entry.pid === pid) rmSync(runPath(id), { force: true })
+}
+
+/** Apaga o registro HTML, opcionalmente apenas se ainda apontar para o mesmo pane. */
+export function removeHtmlRun(id: string, pane?: string) {
+  const entry = readRun(id)
+  if (entry?.kind === "html" && (pane === undefined || entry.pane === pane)) rmSync(runPath(id), { force: true })
+}
+
+/** Apaga explicitamente qualquer registro, por exemplo ao remover uma visualização. */
+export function clearRun(id: string) {
+  rmSync(runPath(id), { force: true })
 }
 
 export interface Stored {
   id: string
   path: string
+  kind: Kind
   modified: Date
 }
 
 export function list(): Stored[] {
-  return readdirSync(home())
-    .filter((name) => name.endsWith(".json"))
-    .map((name) => {
-      const path = join(home(), name)
-      return { id: name.slice(0, -5), path, modified: statSync(path).mtime }
-    })
-    .sort((a, b) => b.modified.getTime() - a.modified.getTime())
+  const latestById = new Map<string, Stored>()
+  for (const name of readdirSync(home())) {
+    if (name.startsWith(".")) continue
+    const kind: Kind | null = name.endsWith(".json") ? "tui" : name.endsWith(".html") ? "html" : null
+    if (!kind) continue
+    const path = join(home(), name)
+    const stats = statSync(path)
+    if (!stats.isFile()) continue
+    const id = name.slice(0, -5)
+    const item: Stored = { id, path, kind, modified: stats.mtime }
+    const previous = latestById.get(id)
+    if (!previous || item.modified.getTime() > previous.modified.getTime()) latestById.set(id, item)
+  }
+  return [...latestById.values()].sort((a, b) => b.modified.getTime() - a.modified.getTime())
 }
